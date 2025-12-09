@@ -4,92 +4,138 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Location extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'name', 'address', 'neighborhood', 'city', 'latitude', 'longitude',
-        'location_type', 'phone', 'opening_hours', 'description', 'photo',
-        'website', 'capacity', 'is_accessible'
+        'name',
+        'address',
+        'neighborhood',
+        'city',
+        'latitude',
+        'longitude',
+        'location_type',
+        'phone',
+        'opening_hours',
+        'description',
+        'photo',
+        'website',
+        'capacity',
+        'is_accessible',
     ];
 
     protected $casts = [
         'latitude' => 'decimal:8',
         'longitude' => 'decimal:8',
+        'capacity' => 'integer',
         'is_accessible' => 'boolean',
     ];
 
-    // 📝 RELACIONES
+    /* ============================
+     *    RELACIONES
+     * ============================ */
 
-    // Una ubicación tiene muchos eventos
-    public function events()
+    public function events(): HasMany
     {
         return $this->hasMany(Event::class);
     }
 
-    // 🎭 MÉTODOS ÚTILES
+    /* ============================
+     *    MÉTODOS ÚTILES
+     * ============================ */
 
-    // Obtener coordenadas como array
-    public function getCoordinatesAttribute()
+    public function getCoordinatesAttribute(): array
     {
         return [
-            'lat' => $this->latitude,
-            'lng' => $this->longitude
+            'lat' => (float) $this->latitude,
+            'lng' => (float) $this->longitude,
         ];
     }
 
-    // Verificar si tiene coordenadas
-    public function hasCoordinates()
+    public function hasCoordinates(): bool
     {
         return !is_null($this->latitude) && !is_null($this->longitude);
     }
 
-    // Obtener dirección completa
-    public function getFullAddressAttribute()
+    public function getFullAddressAttribute(): string
     {
-        $parts = [
+        $parts = array_filter([
             $this->address,
             $this->neighborhood,
-            $this->city
-        ];
-        
-        return implode(', ', array_filter($parts));
+            $this->city,
+        ]);
+
+        return implode(', ', $parts);
     }
 
-    // Scope para ubicaciones en Popayán
+    public function isInPopayan(): bool
+    {
+        return $this->city === 'Popayán';
+    }
+
+    public function isAccessible(): bool
+    {
+        return $this->is_accessible;
+    }
+
+    public function hasCapacityInfo(): bool
+    {
+        return !is_null($this->capacity);
+    }
+
+    public function getLocationTypeNameAttribute(): string
+    {
+        return self::getLocationTypes()[$this->location_type] ?? $this->location_type;
+    }
+
+    /* ============================
+     *    SCOPES
+     * ============================ */
+
     public function scopeInPopayan($query)
     {
         return $query->where('city', 'Popayán');
     }
 
-    // Scope por tipo de ubicación
-    public function scopeByType($query, $type)
+    public function scopeByType($query, string $type)
     {
         return $query->where('location_type', $type);
     }
 
-    // Scope para ubicaciones accesibles
     public function scopeAccessible($query)
     {
         return $query->where('is_accessible', true);
     }
 
-    // Obtener ubicaciones cercanas
-    public function scopeNearby($query, $latitude, $longitude, $radiusKm = 10)
+    public function scopeWithCapacity($query, int $minCapacity = 1)
     {
-        return $query->select('*')
+        return $query->where('capacity', '>=', $minCapacity);
+    }
+
+    public function scopeNearby($query, float $latitude, float $longitude, int $radiusKm = 10)
+    {
+        return $query
+            ->select('*')
             ->selectRaw(
-                '(6371 * acos(cos(radians(?)) * cos(radians(latitude)) * cos(radians(longitude) - radians(?)) + sin(radians(?)) * sin(radians(latitude)))) AS distance',
+                '(6371 * acos(
+                    cos(radians(?)) * cos(radians(latitude)) *
+                    cos(radians(longitude) - radians(?)) +
+                    sin(radians(?)) * sin(radians(latitude))
+                )) AS distance',
                 [$latitude, $longitude, $latitude]
             )
-            ->havingRaw('distance < ?', [$radiusKm])
+            ->having('distance', '<', $radiusKm)
             ->orderBy('distance');
     }
 
-    // Tipos de ubicación disponibles
-    public static function getLocationTypes()
+    /* ============================
+     *    TIPOS DE UBICACIONES
+     * ============================ */
+
+    public static function getLocationTypes(): array
     {
         return [
             'museum' => 'Museo',
@@ -99,14 +145,30 @@ class Location extends Model
             'park' => 'Parque',
             'cultural_center' => 'Centro Cultural',
             'auditorium' => 'Auditorio',
-            'library' => 'Biblioteca'
+            'library' => 'Biblioteca',
+            'educational_center' => 'Centro Educativo',
         ];
     }
 
-    // Obtener el nombre del tipo de ubicación
-    public function getLocationTypeNameAttribute()
+    public static function getCulturalLocationTypes(): array
     {
-        $types = self::getLocationTypes();
-        return $types[$this->location_type] ?? $this->location_type;
+        return [
+            'museum', 'theater', 'gallery', 'cultural_center', 'auditorium'
+        ];
+    }
+
+    public function isCulturalLocation(): bool
+    {
+        return in_array($this->location_type, self::getCulturalLocationTypes());
+    }
+
+    public function isOutdoor(): bool
+    {
+        return in_array($this->location_type, ['street', 'park']);
+    }
+
+    public function isIndoor(): bool
+    {
+        return !$this->isOutdoor();
     }
 }

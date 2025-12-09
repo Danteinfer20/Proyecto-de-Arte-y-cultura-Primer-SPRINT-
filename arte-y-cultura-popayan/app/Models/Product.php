@@ -4,135 +4,137 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Product extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'user_id', 'category_id', 'name', 'description', 'price', 'sale_price',
-        'stock_quantity', 'product_type', 'dimensions', 'materials', 'weight_kg',
-        'main_image', 'status', 'is_featured', 'sales_count'
+        'user_id',
+        'category_id',
+        'name',
+        'description',
+        'price',
+        'sale_price',
+        'stock_quantity',
+        'product_type',
+        'dimensions',
+        'materials',
+        'weight_kg',
+        'main_image',
+        'status',
+        'is_featured',
+        'sales_count',
+        'slug'
     ];
 
     protected $casts = [
         'price' => 'decimal:2',
         'sale_price' => 'decimal:2',
         'weight_kg' => 'decimal:2',
+        'stock_quantity' => 'integer',
+        'sales_count' => 'integer',
         'is_featured' => 'boolean',
     ];
 
-    // 📝 RELACIONES
+    /* ============================
+     *    RELACIONES
+     * ============================ */
 
-    // Un producto pertenece a un usuario (artista/comerciante)
-    public function user()
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    // Un producto pertenece a una categoría
-    public function category()
+    public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
     }
 
-    // Un producto tiene muchas imágenes
-    public function images()
+    public function images(): HasMany
     {
         return $this->hasMany(ProductImage::class);
     }
 
-    // Un producto aparece en muchos items de orden
-    public function orderItems()
+    public function orderItems(): HasMany
     {
         return $this->hasMany(OrderItem::class);
     }
 
-    // Un producto tiene muchas órdenes a través de order_items
-    public function orders()
+    /* ============================
+     *    TIPOS DE PRODUCTOS
+     * ============================ */
+
+    public static function getProductTypes(): array
     {
-        return $this->belongsToMany(Order::class, 'order_items')
-                    ->withPivot('quantity', 'unit_price', 'subtotal')
-                    ->withTimestamps();
+        return [
+            'physical' => '🛍️ Producto Físico',
+            'digital' => '💻 Producto Digital', 
+            'service' => '🔧 Servicio',
+            'handicraft' => '🎨 Artesanía',
+        ];
     }
 
-    // 🎭 MÉTODOS ÚTILES
-
-    // Obtener el precio actual (considerando descuento)
-    public function getCurrentPriceAttribute()
+    public static function getStatusTypes(): array
     {
-        return $this->sale_price ?? $this->price;
+        return [
+            'available' => '🟢 Disponible',
+            'sold_out' => '🔴 Agotado',
+            'paused' => '⏸️ Pausado',
+        ];
     }
 
-    // Verificar si está en oferta
-    public function getIsOnSaleAttribute()
+    /* ============================
+     *    MÉTODOS ÚTILES
+     * ============================ */
+
+    public function isAvailable(): bool
     {
-        return !is_null($this->sale_price) && $this->sale_price < $this->price;
+        return $this->status === 'available';
     }
 
-    // Calcular el porcentaje de descuento
-    public function getDiscountPercentageAttribute()
+    public function isSoldOut(): bool
     {
-        if (!$this->is_on_sale) return 0;
-        
-        return round((($this->price - $this->sale_price) / $this->price) * 100);
+        return $this->status === 'sold_out';
     }
 
-    // Verificar si está disponible
-    public function isAvailable()
+    public function isPaused(): bool
     {
-        return $this->status === 'available' && $this->stock_quantity > 0;
+        return $this->status === 'paused';
     }
 
-    // Verificar si es producto físico
-    public function isPhysical()
+    public function hasStock(): bool
     {
-        return $this->product_type === 'physical';
+        return $this->stock_quantity > 0;
     }
 
-    // Verificar si es artesanía
-    public function isHandicraft()
+    public function hasSalePrice(): bool
     {
-        return $this->product_type === 'handicraft';
+        return !is_null($this->sale_price) && $this->sale_price > 0;
     }
 
-    // Obtener la imagen principal
-    public function getMainImageUrlAttribute()
+    public function getCurrentPrice(): float
     {
-        if ($this->main_image) {
-            return asset('storage/' . $this->main_image);
+        return $this->hasSalePrice() ? $this->sale_price : $this->price;
+    }
+
+    public function getDiscountPercentage(): ?int
+    {
+        if (!$this->hasSalePrice()) {
+            return null;
         }
-        
-        $primaryImage = $this->images()->where('is_primary', true)->first();
-        if ($primaryImage) {
-            return asset('storage/' . $primaryImage->image_path);
-        }
-        
-        // Imagen por defecto
-        return asset('images/default-product.jpg');
+
+        return (int) round((($this->price - $this->sale_price) / $this->price) * 100);
     }
 
-    // Scope para productos disponibles
-    public function scopeAvailable($query)
+    public function isOnSale(): bool
     {
-        return $query->where('status', 'available')->where('stock_quantity', '>', 0);
+        return $this->hasSalePrice() && $this->sale_price < $this->price;
     }
 
-    // Scope para productos destacados
-    public function scopeFeatured($query)
-    {
-        return $query->where('is_featured', true);
-    }
-
-    // Scope para productos en oferta
-    public function scopeOnSale($query)
-    {
-        return $query->whereNotNull('sale_price')
-                    ->whereColumn('sale_price', '<', 'price');
-    }
-
-    // Disminuir stock
-    public function decreaseStock($quantity)
+    public function decrementStock(int $quantity = 1): void
     {
         $this->decrement('stock_quantity', $quantity);
         
@@ -141,13 +143,74 @@ class Product extends Model
         }
     }
 
-    // Aumentar stock
-    public function increaseStock($quantity)
+    public function incrementSalesCount(int $quantity = 1): void
     {
-        $this->increment('stock_quantity', $quantity);
-        
-        if ($this->stock_quantity > 0 && $this->status === 'sold_out') {
-            $this->update(['status' => 'available']);
-        }
+        $this->increment('sales_count', $quantity);
+    }
+
+    public function getTypeNameAttribute(): string
+    {
+        return self::getProductTypes()[$this->product_type] ?? $this->product_type;
+    }
+
+    public function getStatusNameAttribute(): string
+    {
+        return self::getStatusTypes()[$this->status] ?? $this->status;
+    }
+
+    /* ============================
+     *    SCOPES
+     * ============================ */
+
+    public function scopeAvailable($query)
+    {
+        return $query->where('status', 'available');
+    }
+
+    public function scopeFeatured($query)
+    {
+        return $query->where('is_featured', true);
+    }
+
+    public function scopeOnSale($query)
+    {
+        return $query->whereNotNull('sale_price')
+                    ->whereColumn('sale_price', '<', 'price');
+    }
+
+    public function scopeByType($query, string $type)
+    {
+        return $query->where('product_type', $type);
+    }
+
+    public function scopeHandicrafts($query)
+    {
+        return $this->scopeByType($query, 'handicraft');
+    }
+
+    public function scopePhysical($query)
+    {
+        return $this->scopeByType($query, 'physical');
+    }
+
+    public function scopeDigital($query)
+    {
+        return $this->scopeByType($query, 'digital');
+    }
+
+    public function scopeServices($query)
+    {
+        return $this->scopeByType($query, 'service');
+    }
+
+    public function scopeInStock($query)
+    {
+        return $query->where('stock_quantity', '>', 0);
+    }
+
+    public function scopeLowStock($query, int $threshold = 5)
+    {
+        return $query->where('stock_quantity', '<=', $threshold)
+                    ->where('stock_quantity', '>', 0);
     }
 }

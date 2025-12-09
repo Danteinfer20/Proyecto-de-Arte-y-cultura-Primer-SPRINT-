@@ -5,131 +5,195 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
     protected $fillable = [
-        'name', 'username', 'email', 'password', 'user_type', 'birth_date',
-        'gender', 'phone', 'city', 'neighborhood', 'bio', 'profile_picture',
-        'cover_picture', 'website', 'social_media', 'status', 'is_verified'
+        'name',
+        'username',
+        'email',
+        'password',
+        'user_type',
+        'birth_date',
+        'gender',
+        'phone',
+        'city',
+        'neighborhood',
+        'bio',
+        'profile_picture',
+        'cover_picture',
+        'website',
+        'social_media',
+        'email_verified_at', // CORRECCIÓN: Campo agregado
+        'last_login_at',
+        'status',
+        'is_verified',
+        'is_active',
+        'remember_token' // CORRECCIÓN: Campo agregado
     ];
 
     protected $hidden = [
-        'password', 'remember_token',
+        'password',
+        'remember_token',
     ];
 
     protected $casts = [
         'email_verified_at' => 'datetime',
-        'social_media' => 'array',
-        'birth_date' => 'date',
         'last_login_at' => 'datetime',
+        'birth_date' => 'date',
+        'social_media' => 'array',
+        'is_verified' => 'boolean',
+        'is_active' => 'boolean',
     ];
 
-    // 📝 RELACIONES
+    /* ============================
+     *    RELACIONES PRINCIPALES
+     * ============================ */
 
-    // Un usuario tiene muchos posts
-    public function posts()
+    public function posts(): HasMany
     {
         return $this->hasMany(Post::class);
     }
 
-    // Un usuario organiza muchos eventos
-    public function eventsOrganized()
-    {
-        return $this->hasMany(Event::class, 'organizer_id');
-    }
-
-    // Un usuario tiene una configuración
-    public function settings()
-    {
-        return $this->hasOne(UserSetting::class);
-    }
-
-    // Un usuario tiene estadísticas
-    public function statistics()
-    {
-        return $this->hasOne(UserStatistic::class);
-    }
-
-    // Un usuario hace muchos comentarios
-    public function comments()
+    public function comments(): HasMany
     {
         return $this->hasMany(Comment::class);
     }
 
-    // Un usuario da muchas reacciones
-    public function reactions()
+    public function reactions(): HasMany
     {
         return $this->hasMany(Reaction::class);
     }
 
-    // SEGUIDORES: usuarios que siguen a este usuario
-    public function followers()
+    public function events(): HasMany
     {
-        return $this->hasMany(Follow::class, 'following_id');
+        return $this->hasMany(Event::class, 'organizer_id');
     }
 
-    // SIGUIENDO: usuarios que este usuario sigue
-    public function following()
-    {
-        return $this->hasMany(Follow::class, 'follower_id');
-    }
-
-    // Un usuario guarda muchos items
-    public function savedItems()
-    {
-        return $this->hasMany(SavedItem::class);
-    }
-
-    // Un usuario tiene muchos productos
-    public function products()
+    public function products(): HasMany
     {
         return $this->hasMany(Product::class);
     }
 
-    // Un usuario hace muchas órdenes
-    public function orders()
+    public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
     }
 
-    // Un usuario asiste a muchos eventos
-    public function eventAttendances()
+    public function savedItems(): HasMany
+    {
+        return $this->hasMany(SavedItem::class);
+    }
+
+    public function performingArts(): HasMany
+    {
+        return $this->hasMany(PerformingArt::class);
+    }
+
+    public function eventAttendance(): HasMany
     {
         return $this->hasMany(EventAttendance::class);
     }
 
-    // Un usuario tiene muchas notificaciones
-    public function notifications()
+    public function userSettings(): HasOne
     {
-        return $this->hasMany(Notification::class);
+        return $this->hasOne(UserSetting::class);
     }
 
-    // Un usuario tiene muchos logs de actividad
-    public function activityLogs()
+    public function userStatistics(): HasOne
     {
-        return $this->hasMany(ActivityLog::class);
+        return $this->hasOne(UserStatistic::class);
     }
 
-    // 🎭 MÉTODOS ÚTILES
+    /* ============================
+     *    SCOPES ÚTILES
+     * ============================ */
 
-    // Verificar si es artista
-    public function isArtist()
+    public function scopeActive($query)
     {
-        return $this->user_type === 'artist';
+        return $query->where('is_active', true);
     }
 
-    // Verificar si es gestor cultural
-    public function isCulturalManager()
+    public function scopeArtists($query)
     {
-        return $this->user_type === 'cultural_manager';
+        return $query->where('user_type', 'artist');
     }
 
-    // Verificar si es administrador
-    public function isAdmin()
+    public function scopeCulturalManagers($query)
     {
-        return $this->user_type === 'admin';
+        return $query->where('user_type', 'cultural_manager');
+    }
+
+    public function scopeVisitors($query)
+    {
+        return $query->where('user_type', 'visitor');
+    }
+
+    /* ============================
+     *    ROLES Y PERMISOS (CORREGIDOS)
+     * ============================ */
+
+    public function isArtist(): bool { return $this->user_type === 'artist'; }
+    public function isCulturalManager(): bool { return $this->user_type === 'cultural_manager'; }
+    public function isVisitor(): bool { return $this->user_type === 'visitor'; }
+    public function isAdmin(): bool { return $this->user_type === 'admin'; }
+
+    public function isActive(): bool
+    {
+        return $this->status === 'active' && $this->is_active;
+    }
+
+    /* ============================
+     *    ACCESSORS PERSONALIZADOS
+     * ============================ */
+
+    public function getAvatarUrlAttribute(): string
+    {
+        if ($this->profile_picture) {
+            return asset('storage/' . $this->profile_picture);
+        }
+
+        return match ($this->user_type) {
+            'artist' => asset('images/default-avatar-artist.png'),
+            'cultural_manager' => asset('images/default-avatar-organizer.png'),
+            default => asset('images/default-avatar.png'),
+        };
+    }
+
+    public function getDisplayNameAttribute(): string
+    {
+        return $this->username ? '@' . $this->username : $this->name;
+    }
+
+    public function getUserTypeFormattedAttribute(): string
+    {
+        return match ($this->user_type) {
+            'artist' => '🎨 Artista',
+            'cultural_manager' => '🎭 Gestor Cultural',
+            'visitor' => '👥 Visitante',
+            'admin' => '👑 Administrador',
+            default => 'Usuario',
+        };
+    }
+
+    public function getAgeAttribute(): ?int
+    {
+        return $this->birth_date?->age;
+    }
+
+    public function isEmailVerified(): bool
+    {
+        return !is_null($this->email_verified_at);
+    }
+
+    public function markEmailAsVerified(): bool
+    {
+        return $this->forceFill([
+            'email_verified_at' => $this->freshTimestamp(),
+        ])->save();
     }
 }

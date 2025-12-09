@@ -2,72 +2,111 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use App\Models\UserSetting;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
 
 class UserSettingsSeeder extends Seeder
 {
+    /**
+     * Run the database seeds.
+     *
+     * @return void
+     */
     public function run()
     {
-        $this->command->info('🔄 Creando configuraciones de usuario...');
+        $userSettings = [
+            // Administrador Cultural (ID 1)
+            [
+                'user_id' => 1,
+                'email_notifications' => true,
+                'push_notifications' => true,
+                'new_followers_notify' => true,
+                'comments_notify' => true,
+                'nearby_events_notify' => false,
+                'public_profile' => true,
+                'language' => 'es',
+                'theme' => 'dark',
+                'created_at' => Carbon::now()->subDays(90),
+                'updated_at' => Carbon::now()->subDays(10),
+            ],
+            // María Fernanda López - Artesana (ID 2)
+            [
+                'user_id' => 2,
+                'email_notifications' => true,
+                'push_notifications' => true,
+                'new_followers_notify' => true,
+                'comments_notify' => true,
+                'nearby_events_notify' => true,
+                'public_profile' => true,
+                'language' => 'es',
+                'theme' => 'light',
+                'created_at' => Carbon::now()->subDays(85),
+                'updated_at' => Carbon::now()->subDays(15),
+            ],
+            // Carlos Arturo Mendoza - Pintor (ID 3)
+            [
+                'user_id' => 3,
+                'email_notifications' => true,
+                'push_notifications' => false,
+                'new_followers_notify' => true,
+                'comments_notify' => true,
+                'nearby_events_notify' => false,
+                'public_profile' => true,
+                'language' => 'es',
+                'theme' => 'auto',
+                'created_at' => Carbon::now()->subDays(80),
+                'updated_at' => Carbon::now()->subDays(5),
+            ],
+            // Ana Lucía Torres - Gestora Cultural (ID 4)
+            [
+                'user_id' => 4,
+                'email_notifications' => true,
+                'push_notifications' => true,
+                'new_followers_notify' => true,
+                'comments_notify' => false,
+                'nearby_events_notify' => true,
+                'public_profile' => true,
+                'language' => 'es',
+                'theme' => 'light',
+                'created_at' => Carbon::now()->subDays(75),
+                'updated_at' => Carbon::now()->subDays(20),
+            ],
+            // Laura Sofía Gutiérrez - Visitante (ID 5)
+            [
+                'user_id' => 5,
+                'email_notifications' => true,
+                'push_notifications' => true,
+                'new_followers_notify' => true,
+                'comments_notify' => true,
+                'nearby_events_notify' => true,
+                'public_profile' => false,
+                'language' => 'es',
+                'theme' => 'auto',
+                'created_at' => Carbon::now()->subDays(70),
+                'updated_at' => Carbon::now()->subDays(3),
+            ],
+            // David Andrés Pérez - Visitante (ID 6)
+            [
+                'user_id' => 6,
+                'email_notifications' => false,
+                'push_notifications' => true,
+                'new_followers_notify' => true,
+                'comments_notify' => true,
+                'nearby_events_notify' => true,
+                'public_profile' => true,
+                'language' => 'es',
+                'theme' => 'dark',
+                'created_at' => Carbon::now()->subDays(65),
+                'updated_at' => Carbon::now()->subDays(8),
+            ]
+        ];
 
-        $users = User::all();
-        
-        if ($users->count() === 0) {
-            $this->command->error('❌ No hay usuarios en la base de datos.');
-            return;
+        foreach ($userSettings as $settings) {
+            DB::table('user_settings')->insert($settings);
         }
 
-        $created = 0;
-
-        foreach ($users as $user) {
-            // Verificar si ya tiene configuración
-            $existing = UserSetting::where('user_id', $user->id)->first();
-            
-            if (!$existing) {
-                UserSetting::create([
-                    'user_id' => $user->id,
-                    'email_notifications' => (bool) rand(0, 1),
-                    'push_notifications' => (bool) rand(0, 1),
-                    'sms_notifications' => (bool) rand(0, 1),
-                    'show_email_public' => (bool) rand(0, 1),
-                    'show_phone_public' => (bool) rand(0, 1),
-                    'privacy_level' => ['public', 'friends', 'private'][rand(0, 2)], // ✅ VALORES CORRECTOS
-                    'timezone' => 'America/Bogota',
-                    'language' => 'es',
-                    'notification_preferences' => json_encode([
-                        'new_followers' => (bool) rand(0, 1),
-                        'comments' => (bool) rand(0, 1),
-                        'event_reminders' => (bool) rand(0, 1),
-                        'nearby_events' => (bool) rand(0, 1),
-                    ]),
-                    'ui_preferences' => json_encode([
-                        'theme' => ['light', 'dark', 'auto'][rand(0, 2)],
-                        'font_size' => ['small', 'medium', 'large'][rand(0, 2)],
-                        'compact_mode' => (bool) rand(0, 1),
-                    ]),
-                    'created_at' => now(),
-                    'updated_at' => now()
-                ]);
-                $created++;
-            }
-        }
-
-        $this->command->info("✅ Configuraciones creadas: {$created} de {$users->count()} usuarios");
-        $this->command->info("🎯 Usuarios sin configuración: " . ($users->count() - $created));
-        
-        if ($created > 0) {
-            $this->command->info("📊 Distribución de privacy_level:");
-            $levels = UserSetting::groupBy('privacy_level')
-                ->selectRaw('privacy_level, COUNT(*) as count')
-                ->get();
-            
-            foreach ($levels as $level) {
-                $this->command->info("   - {$level->privacy_level}: {$level->count} usuarios");
-            }
-        }
+        $this->command->info('✅ UserSettingsSeeder ejecutado correctamente. 6 configuraciones de usuario creadas.');
     }
 }
-

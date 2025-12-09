@@ -3,26 +3,28 @@
 namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Database\Eloquent\Relations\Relation; // AGREGAR ESTA LÍNEA
 
 class AppServiceProvider extends ServiceProvider
 {
     /**
      * Register any application services.
-     *
-     * @return void
      */
-    public function register()
+    public function register(): void
     {
         //
     }
 
     /**
      * Bootstrap any application services.
-     *
-     * @return void
      */
-    public function boot()
+    public function boot(): void
     {
-        //
+        // AGREGAR ESTE CÓDIGO DENTRO DEL MÉTODO boot()
+        Relation::morphMap([
+            'post' => 'App\Models\Post',
+            'comment' => 'App\Models\Comment', 
+            'event' => 'App\Models\Event',
+        ]);
     }
 }

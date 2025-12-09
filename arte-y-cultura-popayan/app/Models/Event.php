@@ -4,15 +4,26 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Event extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'post_id', 'location_id', 'organizer_id', 'start_date', 'end_date',
-        'price', 'max_capacity', 'available_slots', 'requires_rsvp',
-        'event_type', 'event_status'
+        'post_id',
+        'location_id',
+        'organizer_id',
+        'start_date',
+        'end_date',
+        'price',
+        'max_capacity',
+        'available_slots',
+        'requires_rsvp',
+        'event_type',
+        'event_status'
     ];
 
     protected $casts = [
@@ -22,96 +33,109 @@ class Event extends Model
         'requires_rsvp' => 'boolean',
     ];
 
-    // 📝 RELACIONES
+    /* ============================
+     *    RELACIONES PRINCIPALES
+     * ============================ */
 
-    // Un evento pertenece a un post
-    public function post()
+    public function post(): BelongsTo
     {
         return $this->belongsTo(Post::class);
     }
 
-    // Un evento tiene una ubicación
-    public function location()
+    public function location(): BelongsTo
     {
         return $this->belongsTo(Location::class);
     }
 
-    // Un evento es organizado por un usuario
-    public function organizer()
+    public function organizer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'organizer_id');
     }
 
-    // Un evento tiene artes escénicas
-    public function performingArts()
+    public function performingArts(): HasMany
     {
         return $this->hasMany(PerformingArt::class);
     }
 
-    // Un evento tiene muchas asistencias
-    public function attendances()
+    public function attendance(): HasMany
     {
         return $this->hasMany(EventAttendance::class);
     }
 
-    // Un evento tiene muchos asistentes a través de attendances
-    public function attendees()
+    /* ============================
+     *    SCOPES ÚTILES
+     * ============================ */
+
+    public function scopeUpcoming($query)
     {
-        return $this->belongsToMany(User::class, 'event_attendances')
-                    ->withPivot('status', 'guest_count', 'checked_in')
-                    ->withTimestamps();
+        return $query->where('event_status', 'scheduled')
+                    ->where('start_date', '>=', now());
     }
 
-    // 🎭 MÉTODOS ÚTILES
+    public function scopeOngoing($query)
+    {
+        return $query->where('event_status', 'ongoing')
+                    ->where('start_date', '<=', now())
+                    ->where('end_date', '>=', now());
+    }
 
-    // Verificar si el evento es gratuito
-    public function isFree()
+    public function scopeFree($query)
+    {
+        return $query->where('event_type', 'free')
+                    ->orWhere('price', 0);
+    }
+
+    public function scopeRequiresRsvp($query)
+    {
+        return $query->where('requires_rsvp', true);
+    }
+
+    /* ============================
+     *    MÉTODOS ÚTILES
+     * ============================ */
+
+    public function isUpcoming(): bool
+    {
+        return $this->event_status === 'scheduled' && $this->start_date->isFuture();
+    }
+
+    public function isOngoing(): bool
+    {
+        return $this->event_status === 'ongoing' && 
+               $this->start_date->isPast() && 
+               $this->end_date->isFuture();
+    }
+
+    public function isFree(): bool
     {
         return $this->event_type === 'free' || $this->price == 0;
     }
 
-    // Verificar si hay cupos disponibles
-    public function hasAvailableSlots()
+    public function hasAvailableSlots(): bool
     {
-        if (is_null($this->available_slots)) {
+        if ($this->max_capacity === null) {
             return true;
         }
+        
         return $this->available_slots > 0;
     }
 
-    // Contar asistentes confirmados
-    public function confirmedAttendeesCount()
+    public function getConfirmedAttendeesCount(): int
     {
-        return $this->attendances()->where('status', 'confirmed')->count();
+        return $this->attendance()->where('status', 'confirmed')->count();
     }
 
-    // Verificar si un usuario está registrado en el evento
-    public function isUserRegistered($userId)
+    public function decreaseAvailableSlots(): void
     {
-        return $this->attendances()->where('user_id', $userId)->exists();
+        if ($this->available_slots > 0) {
+            $this->decrement('available_slots');
+        }
     }
 
-    // Obtener el estado del evento basado en fechas
-    public function getCalculatedStatusAttribute()
+    public function increaseAvailableSlots(): void
     {
-        $now = now();
-        if ($this->start_date > $now) return 'scheduled';
-        if ($this->end_date < $now) return 'completed';
-        return 'ongoing';
-    }
-
-    // Scope para eventos próximos
-    public function scopeUpcoming($query)
-    {
-        return $query->where('start_date', '>=', now())
-                    ->where('event_status', 'scheduled');
-    }
-
-    // Scope para eventos en curso
-    public function scopeOngoing($query)
-    {
-        return $query->where('start_date', '<=', now())
-                    ->where('end_date', '>=', now())
-                    ->where('event_status', 'scheduled');
+        if ($this->available_slots < $this->max_capacity) {
+            $this->increment('available_slots');
+        }
     }
 }

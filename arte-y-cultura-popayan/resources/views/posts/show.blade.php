@@ -10,7 +10,7 @@
             <div class="post-meta">
                 <span>📅 1 de Enero, 2024</span>
                 <span>👁️ 150 vistas</span>
-                <span>❤️ 25 likes</span>
+                <span> ❤️ 25 likes</span>
             </div>
         </div>
         

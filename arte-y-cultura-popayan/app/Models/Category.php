@@ -4,105 +4,168 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 class Category extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'name', 'description', 'icon', 'color', 'slug', 
-        'is_active', 'sort_order', 'parent_id'
+        'name',
+        'description',
+        'icon',
+        'color',
+        'slug',
+        'category_type',
+        'is_active',
+        'sort_order',
+        'parent_id'
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
     ];
 
-    // 📝 RELACIONES
+    /* ============================
+     *    RELACIONES
+     * ============================ */
 
-    // Una categoría puede tener muchas subcategorías (hijos)
-    public function children()
+    public function children(): HasMany
     {
         return $this->hasMany(Category::class, 'parent_id');
     }
 
-    // Una categoría pertenece a una categoría padre
-    public function parent()
+    public function parent(): BelongsTo
     {
         return $this->belongsTo(Category::class, 'parent_id');
     }
 
-    // Una categoría tiene muchos posts
-    public function posts()
+    public function posts(): HasMany
     {
         return $this->hasMany(Post::class);
     }
 
-    // Una categoría tiene muchos productos
-    public function products()
+    public function products(): HasMany
     {
         return $this->hasMany(Product::class);
     }
 
-    // 🎭 MÉTODOS ÚTILES
+    // NUEVA RELACIÓN: Eventos a través de posts
+    public function events(): HasManyThrough
+    {
+        return $this->hasManyThrough(Event::class, Post::class);
+    }
 
-    // Obtener todas las categorías activas
+    /* ============================
+     *    MÉTODOS ÚTILES
+     * ============================ */
+
+    public function hasChildren(): bool
+    {
+        return $this->children()->exists();
+    }
+
+    public function getFullPathAttribute(): string
+    {
+        $path = [];
+        $category = $this;
+
+        while ($category) {
+            $path[] = $category->name;
+            $category = $category->parent;
+        }
+
+        return implode(' > ', array_reverse($path));
+    }
+
+    public function getTotalPostsCountAttribute(): int
+    {
+        $categoryIds = $this->getAllDescendantIds();
+        $categoryIds[] = $this->id;
+
+        return Post::whereIn('category_id', $categoryIds)->count();
+    }
+
+    public function getAllDescendantIds(): array
+    {
+        $ids = [];
+
+        foreach ($this->children as $child) {
+            $ids[] = $child->id;
+            $ids = array_merge($ids, $child->getAllDescendantIds());
+        }
+
+        return $ids;
+    }
+
+    public function isEducational(): bool
+    {
+        return $this->category_type === 'education';
+    }
+
+    public function isArt(): bool
+    {
+        return $this->category_type === 'art';
+    }
+
+    public function isEvent(): bool
+    {
+        return $this->category_type === 'event';
+    }
+
+    public function isProduct(): bool
+    {
+        return $this->category_type === 'product';
+    }
+
+    /* ============================
+     *    SCOPES
+     * ============================ */
+
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
     }
 
-    // Obtener categorías principales (sin padre)
     public function scopeRoot($query)
     {
         return $query->whereNull('parent_id');
     }
 
-    // Obtener categorías con sus hijos
     public function scopeWithChildren($query)
     {
         return $query->with('children');
     }
 
-    // Verificar si tiene subcategorías
-    public function hasChildren()
+    public function scopeOrdered($query)
     {
-        return $this->children()->exists();
+        return $query->orderBy('sort_order')->orderBy('name');
     }
 
-    // Obtener la ruta completa de la categoría
-    public function getFullPathAttribute()
+    public function scopeByType($query, string $type)
     {
-        $path = [];
-        $category = $this;
-        
-        while ($category) {
-            $path[] = $category->name;
-            $category = $category->parent;
-        }
-        
-        return implode(' > ', array_reverse($path));
+        return $query->where('category_type', $type);
     }
 
-    // Contar posts en esta categoría y sus subcategorías
-    public function getTotalPostsCountAttribute()
+    public function scopeEducational($query)
     {
-        $categoryIds = $this->getAllDescendantIds();
-        $categoryIds[] = $this->id;
-        
-        return Post::whereIn('category_id', $categoryIds)->count();
+        return $this->scopeByType($query, 'education');
     }
 
-    // Obtener todos los IDs de categorías descendientes
-    public function getAllDescendantIds()
+    public function scopeArt($query)
     {
-        $ids = [];
-        
-        foreach ($this->children as $child) {
-            $ids[] = $child->id;
-            $ids = array_merge($ids, $child->getAllDescendantIds());
-        }
-        
-        return $ids;
+        return $this->scopeByType($query, 'art');
+    }
+
+    public function scopeEvent($query)
+    {
+        return $this->scopeByType($query, 'event');
+    }
+
+    public function scopeProduct($query)
+    {
+        return $this->scopeByType($query, 'product');
     }
 }

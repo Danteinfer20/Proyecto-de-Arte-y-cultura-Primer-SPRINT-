@@ -4,87 +4,97 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Comment extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'post_id', 'user_id', 'parent_id', 'content', 
-        'like_count', 'is_edited', 'status'
+        'user_id',
+        'post_id', 
+        'parent_id',
+        'content',
+        'like_count',
+        'is_edited',
+        'status'
     ];
 
     protected $casts = [
-        'is_edited' => 'boolean',
         'like_count' => 'integer',
+        'is_edited' => 'boolean',
     ];
 
-    // 📝 RELACIONES
+    /* ============================
+     *    RELACIONES
+     * ============================ */
 
-    // Un comentario pertenece a un post
-    public function post()
-    {
-        return $this->belongsTo(Post::class);
-    }
-
-    // Un comentario pertenece a un usuario
-    public function user()
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
-    // Un comentario puede tener un comentario padre
-    public function parent()
+    public function post(): BelongsTo
+    {
+        return $this->belongsTo(Post::class);
+    }
+
+    public function parent(): BelongsTo
     {
         return $this->belongsTo(Comment::class, 'parent_id');
     }
 
-    // Un comentario puede tener muchas respuestas (hijos)
-    public function replies()
+    public function replies(): HasMany
     {
-        return $this->hasMany(Comment::class, 'parent_id')->orderBy('created_at');
+        return $this->hasMany(Comment::class, 'parent_id');
     }
 
-    // 🎭 MÉTODOS ÚTILES
+    // RELACIÓN ELIMINADA - No existe en tu BD
+    // public function reactions(): MorphMany
 
-    // Verificar si es un comentario principal (sin padre)
-    public function isTopLevel()
+    /* ============================
+     *    MÉTODOS ÚTILES
+     * ============================ */
+
+    public function isReply(): bool
+    {
+        return !is_null($this->parent_id);
+    }
+
+    public function isRoot(): bool
     {
         return is_null($this->parent_id);
     }
 
-    // Verificar si tiene respuestas
-    public function hasReplies()
+    public function isVisible(): bool
     {
-        return $this->replies()->exists();
+        return $this->status === 'visible';
     }
 
-    // Contar todas las respuestas (incluyendo nested)
-    public function getTotalRepliesCountAttribute()
+    public function isHidden(): bool
     {
-        $count = $this->replies()->count();
-        
-        foreach ($this->replies as $reply) {
-            $count += $reply->total_replies_count;
+        return $this->status === 'hidden';
+    }
+
+    public function isReported(): bool
+    {
+        return $this->status === 'reported';
+    }
+
+    public function incrementLikeCount(): void
+    {
+        $this->increment('like_count');
+    }
+
+    public function decrementLikeCount(): void
+    {
+        if ($this->like_count > 0) {
+            $this->decrement('like_count');
         }
-        
-        return $count;
     }
 
-    // Obtener todos los comentarios anidados
-    public function getAllNestedReplies()
-    {
-        $replies = $this->replies;
-        
-        foreach ($replies as $reply) {
-            $replies = $replies->merge($reply->getAllNestedReplies());
-        }
-        
-        return $replies;
-    }
-
-    // Marcar como editado
-    public function markAsEdited()
+    public function markAsEdited(): void
     {
         $this->update([
             'is_edited' => true,
@@ -92,33 +102,50 @@ class Comment extends Model
         ]);
     }
 
-    // Scope para comentarios visibles
+    public function getNestedReplies($depth = 5)
+    {
+        if ($depth <= 0) {
+            return collect();
+        }
+
+        return $this->replies()->with(['user', 'replies' => function($query) use ($depth) {
+            $query->with(['user', 'replies' => function($q) use ($depth) {
+                $q->withDepth($depth - 2);
+            }]);
+        }])->get();
+    }
+
+    /* ============================
+     *    SCOPES
+     * ============================ */
+
     public function scopeVisible($query)
     {
         return $query->where('status', 'visible');
     }
 
-    // Scope para comentarios principales
-    public function scopeTopLevel($query)
+    public function scopeRootComments($query)
     {
         return $query->whereNull('parent_id');
     }
 
-    // Incrementar contador de likes
-    public function incrementLikes()
+    public function scopeReplies($query)
     {
-        $this->increment('like_count');
+        return $query->whereNotNull('parent_id');
     }
 
-    // Decrementar contador de likes
-    public function decrementLikes()
+    public function scopeWithLikes($query, $minLikes = 1)
     {
-        $this->decrement('like_count');
+        return $query->where('like_count', '>=', $minLikes);
     }
 
-    // Obtener tiempo relativo (ej: "hace 2 horas")
-    public function getRelativeTimeAttribute()
+    public function scopeRecent($query)
     {
-        return $this->created_at->diffForHumans();
+        return $query->orderBy('created_at', 'desc');
+    }
+
+    public function scopePopular($query)
+    {
+        return $query->orderBy('like_count', 'desc');
     }
 }
